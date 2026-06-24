@@ -1,0 +1,227 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    FISHERMAN'S BASKET - MVC ARCHITECTURE                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                            CLIENT / API REQUESTS                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                    ┌─────────────────┴─────────────────┐
+                    │                                   │
+        ┌───────────▼───────────┐      ┌──────────▼──────────────┐
+        │   USER ROUTES         │      │    ADMIN ROUTES         │
+        │  /api/users/*         │      │   /api/admin/*          │
+        ├───────────────────────┤      ├─────────────────────────┤
+        │ • /auth/register      │      │ • /auth/register        │
+        │ • /auth/login         │      │ • /auth/login           │
+        │ • /profile            │      │ • /profile              │
+        │ • /cart/*             │      │ • /users (list)         │
+        │   (ALL ROUTES)        │      │ • /users/:id (delete)   │
+        └───────────┬───────────┘      └──────────┬──────────────┘
+                    │                              │
+        ┌───────────▼──────────────┐    ┌────────▼───────────────┐
+        │   MIDDLEWARE (JWT Auth)  │    │  MIDDLEWARE (JWT Auth) │
+        │   └─ userAuthMiddleware  │    │  └─ adminAuthMiddleware│
+        └───────────┬──────────────┘    └────────┬───────────────┘
+                    │                              │
+     ┌──────────────┴──────────────┐      ┌──────▼────────────┐
+     │                             │      │                   │
+ ┌───▼────────────────┐  ┌────────▼──┐  ┌▼─────────────────┐
+ │ USER CONTROLLER    │  │ CART      │  │ ADMIN CONTROLLER │
+ │ ┌────────────────┐ │  │ CONTROLLER│  │ ┌──────────────┐ │
+ │ │ register       │ │  │ ┌───────┐ │  │ │ registerAdmin│ │
+ │ │ login          │ │  │ │ add   │ │  │ │ loginAdmin   │ │
+ │ │ getProfile     │ │  │ │ remove│ │  │ │ getProfile   │ │
+ │ │ updateProfile  │ │  │ │ clear │ │  │ │ getAllUsers  │ │
+ │ │ getSessions    │ │  │ │ update│ │  │ │ deleteUser   │ │
+ │ └─────┬──────────┘ │  │ └───┬───┘ │  │ └──────┬───────┘ │
+ └───────┼────────────┘  └─────┼─────┘  └────────┼─────────┘
+         │                      │                 │
+         └──────────┬───────────┴─────────────────┘
+                    │
+        ┌───────────▼────────────────────────────────────────┐
+        │            SERVICE LAYER (BUSINESS LOGIC)          │
+        │         All Database Operations Happen Here        │
+        ├────────────────────────────────────────────────────┤
+        │                                                    │
+        │  ┌──────────────────────────────────────────────┐ │
+        │  │  USER AUTH SERVICE                           │ │
+        │  │  ├─ register()                               │ │
+        │  │  ├─ login()                                  │ │
+        │  │  ├─ verifyPassword()                         │ │
+        │  │  └─ validateUserExists()                     │ │
+        │  └──────────────────────────────────────────────┘ │
+        │                                                    │
+        │  ┌──────────────────────────────────────────────┐ │
+        │  │  USER SERVICE                                │ │
+        │  │  ├─ getUserProfile()                         │ │
+        │  │  ├─ updateUserProfile()                      │ │
+        │  │  ├─ getUserSessions()                        │ │
+        │  │  └─ findUserByEmail()                        │ │
+        │  └──────────────────────────────────────────────┘ │
+        │                                                    │
+        │  ┌──────────────────────────────────────────────┐ │
+        │  │  CART SERVICE                                │ │
+        │  │  ├─ getCart()                                │ │
+        │  │  ├─ addToCart()                              │ │
+        │  │  ├─ removeFromCart()                         │ │
+        │  │  ├─ updateCartItemQuantity()                 │ │
+        │  │  ├─ clearCart()                              │ │
+        │  │  └─ getCartSummary()                         │ │
+        │  └──────────────────────────────────────────────┘ │
+        │                                                    │
+        │  ┌──────────────────────────────────────────────┐ │
+        │  │  ADMIN AUTH SERVICE                          │ │
+        │  │  ├─ register() [with secret check]           │ │
+        │  │  ├─ login()                                  │ │
+        │  │  └─ validateAdminSecret()                    │ │
+        │  └──────────────────────────────────────────────┘ │
+        │                                                    │
+        │  ┌──────────────────────────────────────────────┐ │
+        │  │  ADMIN SERVICE                               │ │
+        │  │  ├─ getAllAdmins()                           │ │
+        │  │  ├─ getAllUsers()                            │ │
+        │  │  ├─ deleteUser()                             │ │
+        │  │  └─ updateAdminProfile()                     │ │
+        │  └──────────────────────────────────────────────┘ │
+        │                                                    │
+        └────────────────────┬──────────────────────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   MODEL LAYER (ORM)         │
+              │   ├─ User.js                │
+              │   ├─ CartItem.js            │
+              │   └─ [Other Models]         │
+              └──────────────┬──────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   DATABASE (SQLite)         │
+              │   ├─ users table            │
+              │   ├─ cartItems table        │
+              │   └─ [Other tables]         │
+              └─────────────────────────────┘
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                          DATA FLOW - ADD TO CART                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+   CLIENT
+     │
+     ├─ POST /api/users/cart/add
+     │  { productId, quantity, cleaningOption }
+     │  Authorization: Bearer <token>
+     │
+     ▼
+   USER ROUTES
+     ├─ Validate route path
+     │
+     ▼
+   USER AUTH MIDDLEWARE
+     ├─ Verify JWT token
+     ├─ Extract userId from token
+     ├─ Attach to req.user
+     │
+     ▼
+   CART CONTROLLER (addToCart)
+     ├─ Extract userId from req.user.id
+     ├─ Parse quantity
+     ├─ Call CartService.addToCart()
+     │
+     ▼
+   CART SERVICE (addToCart)
+     ├─ Validate user exists
+     ├─ Check if item already in cart
+     ├─ If exists: increment quantity
+     ├─ If not: create new CartItem
+     ├─ Fetch updated cart
+     │
+     ▼
+   DATABASE
+     ├─ CartItem table
+     │  └─ INSERT or UPDATE
+     │
+     ▼
+   RESPONSE FLOW
+     ├─ Service returns result
+     ├─ Controller sends response
+     │  { success: true, message, data }
+     │
+     ▼
+   CLIENT
+     └─ Receives JSON response
+
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                              KEY PRINCIPLES                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+✓ Routes handle HTTP only
+✓ Controllers handle request/response
+✓ Services handle business logic
+✓ All DB operations in services
+✓ Models define data structure
+✓ Middleware provides cross-cutting concerns
+✓ Clear separation of concerns
+✓ Reusable service methods
+✓ Consistent error handling
+✓ Standardized responses
+
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                           FILE ORGANIZATION                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+fishermans-basket-backend/
+│
+├── routes/
+│   ├── admin/
+│   │   └── adminRoutes.js (POST /auth/register, login + GET /admins, users)
+│   ├── user/
+│   │   └── userRoutes.js (POST /auth/*, GET /profile, /cart/*, PUT /profile)
+│   ├── authRoutes.js (LEGACY - can be deprecated)
+│   └── cartRoutes.js (LEGACY - can be deprecated)
+│
+├── controllers/
+│   ├── admin/
+│   │   └── adminController.js (calls AdminAuthService + AdminService)
+│   ├── user/
+│   │   └── userController.js (calls UserAuthService + UserService)
+│   ├── cartController.js (calls CartService)
+│   └── authController.js (LEGACY - can be deprecated)
+│
+├── services/ ⭐ NEW LAYER
+│   ├── admin/
+│   │   ├── adminAuthService.js (register, login, validation)
+│   │   └── adminService.js (profile, user management)
+│   └── user/
+│       ├── userAuthService.js (register, login, validation)
+│       ├── userService.js (profile, sessions)
+│       └── cartService.js (all cart operations)
+│
+├── models/
+│   ├── User.js
+│   ├── CartItem.js
+│   └── [other models]
+│
+├── middleware/
+│   ├── userAuth.js (JWT verification)
+│   └── adminAuth.js (JWT + admin check)
+│
+├── utils/
+│   ├── jwtHelper.js (token generation)
+│   ├── responseHandler.js (standardized responses)
+│   └── [other utilities]
+│
+├── config/
+│   └── database.js (database configuration)
+│
+├── server.js (entry point)
+├── package.json
+├── .env
+│
+└── DOCUMENTATION FILES
+    ├── MVC_ARCHITECTURE.md (detailed architecture)
+    ├── STRUCTURE_SUMMARY.md (implementation summary)
+    ├── ARCHITECTURE_DIAGRAM.txt (this file)
+    └── [other docs]
+

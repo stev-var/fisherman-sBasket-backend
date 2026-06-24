@@ -1,17 +1,16 @@
-const CartItem = require('../models/CartItem');
+const CartService = require('../services/user/cartService');
+const { sendSuccess, sendError } = require('../utils/responseHandler');
 
 // Get cart items for authenticated user
 exports.getCart = async (req, res) => {
   try {
-    const cartItems = await CartItem.findAll({
-      where: { userId: req.user.id },
-      order: [['createdAt', 'ASC']],
-    });
+    const userId = req.user.id;
+    const cart = await CartService.getCart(userId);
     
-    return res.status(200).json(cartItems);
+    sendSuccess(res, cart, 'Cart retrieved successfully');
   } catch (error) {
     console.error('Fetch cart error:', error);
-    return res.status(500).json({ message: 'Internal server error fetching cart.' });
+    sendError(res, 'Failed to fetch cart', 500, error);
   }
 };
 
@@ -22,39 +21,43 @@ exports.addToCart = async (req, res) => {
     const userId = req.user.id;
 
     if (!productId || !cleaningOption) {
-      return res.status(400).json({ message: 'productId and cleaningOption are required.' });
+      return sendError(res, 'productId and cleaningOption are required', 400);
     }
 
     const qty = parseFloat(quantity) || 1.0;
 
-    // Check if item already exists in user's cart
-    let cartItem = await CartItem.findOne({
-      where: { userId, productId, cleaningOption }
+    const cartItem = await CartService.addToCart(userId, {
+      productId,
+      quantity: qty,
+      cleaningOption
     });
 
-    if (cartItem) {
-      // Increment quantity
-      cartItem.quantity = parseFloat((cartItem.quantity + qty).toFixed(1));
-      await cartItem.save();
-    } else {
-      // Create new item
-      cartItem = await CartItem.create({
-        userId,
-        productId,
-        quantity: qty,
-        cleaningOption,
-      });
-    }
-
-    // Fetch updated cart to return
-    const updatedCart = await CartItem.findAll({ where: { userId } });
-    return res.status(200).json({
-      message: 'Item added to cart successfully.',
-      cart: updatedCart,
-    });
+    const updatedCart = await CartService.getCart(userId);
+    sendSuccess(res, { cartItem, cart: updatedCart }, 'Item added to cart successfully', 200);
   } catch (error) {
     console.error('Add to cart error:', error);
-    return res.status(500).json({ message: 'Internal server error adding to cart.' });
+    sendError(res, error.message || 'Failed to add item to cart', 500, error);
+  }
+};
+
+// Update cart item quantity
+exports.updateCartItem = async (req, res) => {
+  try {
+    const { cartItemId } = req.params;
+    const { quantity } = req.body;
+    const userId = req.user.id;
+
+    if (!quantity || quantity < 0) {
+      return sendError(res, 'Valid quantity is required', 400);
+    }
+
+    const cartItem = await CartService.updateCartItemQuantity(userId, cartItemId, quantity);
+    const updatedCart = await CartService.getCart(userId);
+
+    sendSuccess(res, { cartItem, cart: updatedCart }, 'Cart item updated successfully', 200);
+  } catch (error) {
+    console.error('Update cart item error:', error);
+    sendError(res, error.message || 'Failed to update cart item', 500, error);
   }
 };
 
@@ -65,41 +68,31 @@ exports.removeFromCart = async (req, res) => {
     const userId = req.user.id;
 
     if (!productId || !cleaningOption) {
-      return res.status(400).json({ message: 'productId and cleaningOption are required.' });
+      return sendError(res, 'productId and cleaningOption are required', 400);
     }
 
-    // Find the item
-    const cartItem = await CartItem.findOne({
-      where: { userId, productId, cleaningOption }
-    });
+    const cartItem = await CartService.getCart(userId);
+    const itemToRemove = cartItem.items.find(item => 
+      item.productId === productId && item.cleaningOption === cleaningOption
+    );
 
-    if (!cartItem) {
-      return res.status(404).json({ message: 'Item not found in your cart.' });
+    if (!itemToRemove) {
+      return sendError(res, 'Item not found in your cart', 404);
     }
 
     if (amount) {
       const decAmount = parseFloat(amount);
-      cartItem.quantity = parseFloat((cartItem.quantity - decAmount).toFixed(1));
-      
-      if (cartItem.quantity <= 0) {
-        await cartItem.destroy();
-      } else {
-        await cartItem.save();
-      }
+      const newQuantity = itemToRemove.quantity - decAmount;
+      await CartService.updateCartItemQuantity(userId, itemToRemove.id, newQuantity);
     } else {
-      // Completely remove if no amount specified
-      await cartItem.destroy();
+      await CartService.removeFromCart(userId, itemToRemove.id);
     }
 
-    // Fetch updated cart to return
-    const updatedCart = await CartItem.findAll({ where: { userId } });
-    return res.status(200).json({
-      message: 'Cart updated successfully.',
-      cart: updatedCart,
-    });
+    const updatedCart = await CartService.getCart(userId);
+    sendSuccess(res, updatedCart, 'Cart updated successfully', 200);
   } catch (error) {
     console.error('Remove from cart error:', error);
-    return res.status(500).json({ message: 'Internal server error updating cart.' });
+    sendError(res, error.message || 'Failed to update cart', 500, error);
   }
 };
 
@@ -107,17 +100,24 @@ exports.removeFromCart = async (req, res) => {
 exports.clearCart = async (req, res) => {
   try {
     const userId = req.user.id;
+    const result = await CartService.clearCart(userId);
 
-    await CartItem.destroy({
-      where: { userId }
-    });
-
-    return res.status(200).json({
-      message: 'All items removed from cart.',
-      cart: [],
-    });
+    sendSuccess(res, { ...result, cart: [] }, result.message, 200);
   } catch (error) {
     console.error('Clear cart error:', error);
-    return res.status(500).json({ message: 'Internal server error clearing cart.' });
+    sendError(res, error.message || 'Failed to clear cart', 500, error);
+  }
+};
+
+// Get cart summary
+exports.getCartSummary = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const summary = await CartService.getCartSummary(userId);
+
+    sendSuccess(res, summary, 'Cart summary retrieved successfully', 200);
+  } catch (error) {
+    console.error('Get cart summary error:', error);
+    sendError(res, error.message || 'Failed to get cart summary', 500, error);
   }
 };

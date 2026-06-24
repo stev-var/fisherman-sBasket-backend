@@ -4,8 +4,8 @@ require('dotenv').config();
 const sequelize = require('./config/database');
 
 // Import routes
-const authRoutes = require('./routes/authRoutes');
-const cartRoutes = require('./routes/cartRoutes');
+const userRoutes = require('./routes/user/userRoutes');
+const adminRoutes = require('./routes/admin/adminRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -21,20 +21,36 @@ app.use((req, res, next) => {
 });
 
 // Mount API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/cart', cartRoutes);
+// User Routes (includes authentication and cart)
+app.use('/api/users', userRoutes);
+
+// Admin Routes (includes authentication and management)
+app.use('/api/admin', adminRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'OK', message: "Fisherman's Basket API is running." });
 });
 
+// 404 Not Found Handler
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
+
 // Database Sync and Server Startup
-sequelize.sync({ force: false }) // Set to true to drop tables on startup (debug only)
+sequelize.sync({ force: false })
   .then(() => {
     console.log('Database synced successfully.');
     app.listen(PORT, () => {
       console.log(`Server is running on port ${PORT}`);
+      console.log(`User API: http://localhost:${PORT}/api/users`);
+      console.log(`Admin API: http://localhost:${PORT}/api/admin`);
+      console.log(`Health Check: http://localhost:${PORT}/health`);
+      console.log(`\n📚 API Structure:`);
+      console.log(`   User Authentication: POST /api/users/auth/register | login`);
+      console.log(`   User Cart: GET/POST/PUT/DELETE /api/users/cart/...`);
+      console.log(`   Admin Authentication: POST /api/admin/auth/register | login`);
+      console.log(`   Admin Management: GET /api/admin/users | admins | DELETE /api/admin/users/:userId`);
     });
   })
   .catch((err) => {

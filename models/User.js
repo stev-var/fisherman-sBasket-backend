@@ -21,7 +21,7 @@ const User = sequelize.define('User', {
   },
   phone: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true,
   },
   password: {
     type: DataTypes.STRING,
@@ -30,6 +30,11 @@ const User = sequelize.define('User', {
   address: {
     type: DataTypes.TEXT,
     allowNull: true,
+  },
+  isAdmin: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
   },
   deliveryArea: {
     type: DataTypes.STRING,

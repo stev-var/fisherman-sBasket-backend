@@ -1,0 +1,319 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                  FISHERMAN'S BASKET - QUICK REFERENCE CARD                ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                           FOLDER STRUCTURE                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+services/              ← ALL DATABASE OPERATIONS
+  ├── user/
+  │   ├── userAuthService.js    (register, login)
+  │   ├── userService.js        (profile, sessions)
+  │   └── cartService.js        (cart CRUD)
+  └── admin/
+      ├── adminAuthService.js   (admin auth)
+      └── adminService.js       (admin management)
+
+controllers/           ← HTTP REQUEST LOGIC ONLY
+  ├── user/
+  │   └── userController.js     (calls UserAuthService, UserService)
+  └── admin/
+      └── adminController.js    (calls AdminAuthService, AdminService)
+
+routes/                ← API ENDPOINT DEFINITIONS
+  ├── user/
+  │   └── userRoutes.js         (/api/users/auth/*, /profile, /cart/*)
+  └── admin/
+      └── adminRoutes.js        (/api/admin/auth/*, /profile, /users)
+
+models/                ← DATABASE MAPPING (ORM)
+  ├── User.js
+  └── CartItem.js
+
+middleware/            ← CROSS-CUTTING CONCERNS
+  ├── userAuth.js              (JWT verification for users)
+  └── adminAuth.js             (JWT verification for admins)
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                          API ENDPOINTS SUMMARY                              │
+└────────────────────────────────────────────────────────────────────────────┘
+
+USER ROUTES (/api/users)
+  Authentication:
+    POST   /auth/register           (Create user, get JWT)
+    POST   /auth/login              (Login, get JWT)
+  
+  Profile (requires JWT):
+    GET    /profile                 (Get user profile)
+    PUT    /profile                 (Update profile)
+    GET    /sessions                (Get user sessions)
+  
+  Cart (requires JWT):
+    GET    /cart                    (Get all items)
+    POST   /cart/add                (Add item)
+    PUT    /cart/:cartItemId        (Update quantity)
+    POST   /cart/remove             (Remove item)
+    DELETE /cart/clear              (Clear all)
+    GET    /cart/summary            (Get summary)
+
+ADMIN ROUTES (/api/admin)
+  Authentication:
+    POST   /auth/register           (Register admin, requires secret)
+    POST   /auth/login              (Admin login)
+  
+  Profile (requires JWT):
+    GET    /profile                 (Get admin profile)
+    PUT    /profile                 (Update profile)
+  
+  Management (requires JWT + admin):
+    GET    /admins                  (List all admins)
+    GET    /users                   (List all users)
+    DELETE /users/:userId           (Delete user)
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                        AUTHENTICATION FLOW                                   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+USER AUTH:
+  1. POST /api/users/auth/register or /login
+  2. Get JWT token from response
+  3. Add header: Authorization: Bearer <token>
+  4. Request uses userAuthMiddleware
+  5. Middleware sets: req.user.id
+
+ADMIN AUTH:
+  1. POST /api/admin/auth/register (with adminSecret)
+  2. Get JWT token from response
+  3. Add header: Authorization: Bearer <token>
+  4. Request uses adminAuthMiddleware
+  5. Middleware sets: req.admin.id
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                     ADDING NEW FEATURES - CHECKLIST                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+□ Create service:     services/user/newFeatureService.js
+                      class NewFeatureService {
+                        static async operation(params) { ... }
+                      }
+
+□ Create controller:  controllers/user/newFeatureController.js
+                      exports.operation = async (req, res) => {
+                        const result = await NewFeatureService.operation(...);
+                        sendSuccess(res, result, 'Message');
+                      }
+
+□ Add routes:        routes/user/userRoutes.js
+                      router.get('/feature', middleware, controller.operation);
+
+□ Create model:      models/NewFeature.js (if needed)
+                      Sequelize model definition
+
+□ Import in route:   const controller = require('../../controllers/...');
+
+□ Test endpoint:     curl -X GET /api/users/feature ...
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                        SERVICE METHOD PATTERNS                              │
+└────────────────────────────────────────────────────────────────────────────┘
+
+TYPICAL SERVICE METHOD:
+  static async operation(params) {
+    try {
+      // 1. Validate input
+      if (!params) throw new Error('Param required');
+      
+      // 2. Query database
+      const item = await Model.findByPk(params);
+      if (!item) throw new Error('Not found');
+      
+      // 3. Return result
+      return item;
+    } catch (error) {
+      throw error;  // Let controller handle
+    }
+  }
+
+CONTROLLER PATTERN:
+  exports.operation = async (req, res) => {
+    try {
+      // 1. Get data from request
+      const { param } = req.body;
+      const userId = req.user.id;
+      
+      // 2. Call service
+      const result = await Service.operation(param);
+      
+      // 3. Send response
+      sendSuccess(res, result, 'Success message', 200);
+    } catch (error) {
+      sendError(res, error.message, 400);
+    }
+  };
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                        COMMON IMPORTS                                       │
+└────────────────────────────────────────────────────────────────────────────┘
+
+IN SERVICES:
+  const User = require('../../models/User');
+  const { generateUserToken } = require('../../utils/jwtHelper');
+
+IN CONTROLLERS:
+  const Service = require('../../services/user/service');
+  const { sendSuccess, sendError } = require('../../utils/responseHandler');
+
+IN ROUTES:
+  const router = express.Router();
+  const Controller = require('../../controllers/user/controller');
+  const authMiddleware = require('../../middleware/userAuth');
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                         ERROR HANDLING                                      │
+└────────────────────────────────────────────────────────────────────────────┘
+
+SERVICE:
+  try {
+    // database operation
+  } catch (error) {
+    throw error;  // Always throw in service
+  }
+
+CONTROLLER:
+  try {
+    const result = await Service.operation();
+    sendSuccess(res, result, 'Message');
+  } catch (error) {
+    console.error(error);
+    sendError(res, error.message || 'Failed', 500);
+  }
+
+RESPONSE FORMAT:
+  Success: {
+    "success": true,
+    "message": "Operation successful",
+    "data": { ... },
+    "statusCode": 200
+  }
+  
+  Error: {
+    "success": false,
+    "message": "Error description",
+    "statusCode": 400
+  }
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                        COMMAND REFERENCE                                    │
+└────────────────────────────────────────────────────────────────────────────┘
+
+START SERVER:
+  npm run dev
+
+VALIDATE SYNTAX:
+  node -c file.js
+
+TEST REGISTER:
+  curl -X POST http://localhost:5001/api/users/auth/register \
+    -H "Content-Type: application/json" \
+    -d '{"email":"test@test.com","password":"test123","name":"John"}'
+
+TEST LOGIN:
+  curl -X POST http://localhost:5001/api/users/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{"email":"test@test.com","password":"test123"}'
+
+TEST PROTECTED ROUTE (with JWT):
+  curl -X GET http://localhost:5001/api/users/profile \
+    -H "Authorization: Bearer YOUR_JWT_TOKEN"
+
+TEST CART:
+  curl -X POST http://localhost:5001/api/users/cart/add \
+    -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"productId":"fish1","quantity":2,"cleaningOption":"gutted"}'
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                      DOCUMENTATION FILES                                    │
+└────────────────────────────────────────────────────────────────────────────┘
+
+MVC_ARCHITECTURE.md      - Detailed architecture overview
+STRUCTURE_SUMMARY.md     - What was created and changed
+ARCHITECTURE_DIAGRAM.txt - Visual diagrams
+DEVELOPER_GUIDE.md       - How to develop new features
+DOCUMENTATION_INDEX.md   - Navigation guide
+QUICK_REFERENCE.txt      - This file
+IMPLEMENTATION_COMPLETE  - Implementation summary
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                         KEY PRINCIPLES                                      │
+└────────────────────────────────────────────────────────────────────────────┘
+
+✅ DO:
+   • All DB operations in services
+   • Try-catch in services
+   • Proper error handling
+   • Use sendSuccess/sendError
+   • Validate input in services
+   • Reuse services
+   • Follow patterns
+
+❌ DON'T:
+   • Query database from controllers
+   • Mix response formats
+   • Ignore errors
+   • Hardcode response messages
+   • Create duplicate logic
+   • Skip validation
+   • Deviate from patterns
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                    DATABASE OPERATION LOCATION                              │
+└────────────────────────────────────────────────────────────────────────────┘
+
+WRONG ❌ (Old way):
+  Controller
+    ↓
+  Direct DB Query
+    ↓
+  Response
+
+CORRECT ✅ (New way):
+  Controller
+    ↓
+  Service (DB operation here)
+    ↓
+  Response
+
+All database.findAll(), .create(), .update(), .destroy() etc.
+should be in SERVICE LAYER ONLY
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│                      QUICK PROBLEM SOLVING                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+"JWT not verifying"
+  → Check middleware is applied on route
+  → Check token format: "Bearer <token>"
+  → Check token expiration
+
+"Database operation failing"
+  → Check error message in service
+  → Verify model/field names
+  → Check database connection
+
+"Response format wrong"
+  → Use sendSuccess() / sendError()
+  → Check RESPONSE FORMAT section above
+
+"Service not found"
+  → Check import path (relative paths from file location)
+  → Check file name matches import
+
+"Request body empty"
+  → Middleware needs: app.use(express.json())
+  → Check Content-Type header
+
+═══════════════════════════════════════════════════════════════════════════════
+                    Happy Coding! Follow the patterns! 🚀
+═══════════════════════════════════════════════════════════════════════════════
